@@ -154,3 +154,46 @@ mod adapter_tests {
         assert_eq!(rows[1].dedicated_bytes, 200);
     }
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NvidiaMemory {
+    pub uuid: String,
+    pub name: String,
+    pub total_mib: u64,
+    pub used_mib: u64,
+    pub free_mib: u64,
+}
+
+fn parse_nvidia_memory(output: &str) -> Vec<NvidiaMemory> {
+    output.lines().filter_map(|line| {
+        let fields: Vec<_> = line.split(',').map(str::trim).collect();
+        if fields.len() != 5 || fields[0].is_empty() { return None; }
+        let total_mib: u64 = fields[2].parse().ok()?;
+        let used_mib: u64 = fields[3].parse().ok()?;
+        let free_mib: u64 = fields[4].parse().ok()?;
+        if total_mib == 0 || used_mib > total_mib || free_mib > total_mib { return None; }
+        Some(NvidiaMemory { uuid: fields[0].to_owned(), name: fields[1].to_owned(), total_mib, used_mib, free_mib })
+    }).collect()
+}
+
+/// Optional NVIDIA driver telemetry. No CUDA toolkit dependency.
+pub fn nvidia_memory() -> anyhow::Result<Vec<NvidiaMemory>> {
+    let output = Command::new("nvidia-smi.exe")
+        .args(["--query-gpu=uuid,name,memory.total,memory.used,memory.free", "--format=csv,noheader,nounits"])
+        .output()?;
+    anyhow::ensure!(output.status.success(), "nvidia-smi unavailable");
+    let rows = parse_nvidia_memory(&String::from_utf8_lossy(&output.stdout));
+    anyhow::ensure!(!rows.is_empty(), "No valid NVIDIA memory counters");
+    Ok(rows)
+}
+
+#[cfg(test)]
+mod nvidia_tests {
+    use super::*;
+    #[test]
+    fn rejects_unknown_and_invalid_capacity() {
+        let rows = parse_nvidia_memory("GPU-a, GTX 1650, 4096, 1024, 3072\nGPU-b, Unknown, N/A, N/A, N/A\nGPU-c, Bad, 100, 200, 0");
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].free_mib, 3072);
+    }
+}
