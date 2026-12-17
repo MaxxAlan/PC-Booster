@@ -28,6 +28,7 @@ use crate::util;
 pub struct ProcessInfo {
     pub pid: u32,
     pub parent_pid: u32,
+    pub creation_token: Option<String>,
     pub name: String,
     pub window_title: String,
     pub exe_path: String,
@@ -213,6 +214,7 @@ pub fn processes(sample_seconds: f64) -> Vec<ProcessInfo> {
         out.push(ProcessInfo {
             pid,
             parent_pid,
+            creation_token: process_creation_time(pid).map(|value| value.to_string()),
             name,
             window_title: titles.get(&pid).cloned().unwrap_or_default(),
             exe_path: process_image_path(pid).unwrap_or_default(),
