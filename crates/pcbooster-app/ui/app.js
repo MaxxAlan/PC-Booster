@@ -519,7 +519,14 @@ async function init() {
 
 init();
 
+let resourcePending = null;
 async function loadResources() {
+  if (resourcePending) return resourcePending;
+  resourcePending = collectResources();
+  try { await resourcePending; } finally { resourcePending = null; }
+}
+
+async function collectResources() {
   const mode = $("resource-mode").value;
   const allowlist = $("resource-allowlist").value.split(",").map(v => v.trim()).filter(Boolean);
   const snapshot = await call("resource_snapshot", { mode, allowlist });
@@ -535,3 +542,16 @@ async function loadResources() {
     return [p.pid, p.name, p.cpu_percent + "%", Math.round(p.memory_mb) + " MB", r.busiest_gpu_engine_percent == null ? "—" : r.busiest_gpu_engine_percent + "%", bytes(r.dedicated_gpu_bytes), bytes(r.shared_gpu_bytes), scores.get(p.pid) ?? "—"].map(v => "<td>" + escape(v) + "</td>").join("");
   }));
 }
+
+async function resourcePollingLoop() {
+  try {
+    if (state.view === "resources" && !document.hidden && $("resource-live").checked) {
+      await loadResources();
+    }
+  } catch (error) {
+    console.warn("Resource polling failed", error);
+  } finally {
+    setTimeout(resourcePollingLoop, 10000);
+  }
+}
+setTimeout(resourcePollingLoop, 10000);
