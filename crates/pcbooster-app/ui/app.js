@@ -533,7 +533,11 @@ async function collectResources() {
   const allowlist = $("resource-allowlist").value.split(",").map(v => v.trim()).filter(Boolean);
   const snapshot = await call("resource_snapshot", { mode, allowlist });
   const { report, suggestions } = snapshot;
-  resourceLatest = { memory: report.memory, time: Date.now() };
+  resourceLatest = {
+    memory: report.memory,
+    time: Date.now(),
+    gpu: resourceGpuTotals(report),
+  };
   renderResourceDelta();
   $("resource-summary").textContent = "RAM: " + report.memory.used_percent + "% · " + report.processes.length + " tiến trình";
   $("resource-warnings").textContent = report.warnings.join("\n");
@@ -575,6 +579,14 @@ function renderResourceDelta() {
   }
   const delta = after.available_mb - before.available_mb;
   target.textContent = "RAM khả dụng thay đổi: " + (delta >= 0 ? "+" : "") + delta.toFixed(1) + " MB · Mốc: " + new Date(resourceBaseline.time).toLocaleTimeString() + " · Đo: " + new Date(resourceLatest.time).toLocaleTimeString() + " (không khẳng định nguyên nhân)";
+  const gpu = resourceLatest.gpu;
+  const base = resourceBaseline.gpu;
+  if (gpu && base && gpu.coverage === base.coverage) {
+    const signed = n => (n >= 0 ? "+" : "-") + fmtBytes(Math.abs(n));
+    target.textContent += "\nVRAM theo tiến trình: " + signed(gpu.dedicated - base.dedicated) + " · Shared: " + signed(gpu.shared - base.shared) + " (tổng bộ đếm tiến trình, không phải VRAM vật lý)";
+  } else {
+    target.textContent += "\nGPU: không đủ dữ liệu có độ phủ tương đương để so sánh.";
+  }
 }
 document.addEventListener("click", event => {
   if (event.target.id === "resource-baseline") {
@@ -586,3 +598,14 @@ document.addEventListener("click", event => {
     renderResourceDelta();
   }
 });
+
+function resourceGpuTotals(report) {
+  if (report.warnings.some(w => w.startsWith("GPU memory:"))) return null;
+  const rows = report.processes.filter(r => r.dedicated_gpu_bytes != null && r.shared_gpu_bytes != null);
+  if (!rows.length) return null;
+  return {
+    coverage: rows.length + "/" + report.processes.length,
+    dedicated: rows.reduce((sum, r) => sum + r.dedicated_gpu_bytes, 0),
+    shared: rows.reduce((sum, r) => sum + r.shared_gpu_bytes, 0),
+  };
+}
