@@ -183,11 +183,18 @@ fn cpu_times() -> HashMap<u32, f64> {
 ///
 /// `sample_seconds` controls the CPU measurement window.
 pub fn processes(sample_seconds: f64) -> Vec<ProcessInfo> {
+    let sample_seconds = if sample_seconds.is_finite() {
+        sample_seconds.clamp(0.0, 5.0)
+    } else {
+        0.0
+    };
+    let started = Instant::now();
     let before = cpu_times();
     if sample_seconds > 0.0 {
         std::thread::sleep(Duration::from_secs_f64(sample_seconds));
     }
     let after = cpu_times();
+    let elapsed = started.elapsed().as_secs_f64();
     let titles = window_titles();
     let cpu_count = std::thread::available_parallelism()
         .map(|n| n.get() as f64)
@@ -197,9 +204,9 @@ pub fn processes(sample_seconds: f64) -> Vec<ProcessInfo> {
     let mut out = Vec::new();
     for (pid, parent_pid, name, threads) in snapshot() {
         let cpu_percent = match (before.get(&pid), after.get(&pid)) {
-            (Some(a), Some(b)) if b >= a => {
-                let delta = (b - a) / sample_seconds.max(0.001) / cpu_count * 100.0;
-                (delta * 10.0).round() / 10.0
+            (Some(a), Some(b)) if b >= a && sample_seconds > 0.0 => {
+                let delta = (b - a) / elapsed.max(0.001) / cpu_count * 100.0;
+                (delta.clamp(0.0, 100.0) * 10.0).round() / 10.0
             }
             _ => 0.0,
         };
@@ -229,10 +236,31 @@ pub fn process_alive(pid: u32) -> bool {
     snapshot().iter().any(|(p, _, _, _)| *p == pid)
 }
 
-/// Ask the window to close first, then force the process if it does not exit.
+fn protected_process(pid: u32, path: &str) -> bool {
+    let normalized = path.to_ascii_lowercase().replace('/', "\\");
+    let name = normalized.rsplit('\\').next().unwrap_or_default();
+    pid <= 4
+        || pid == std::process::id()
+        || normalized.is_empty()
+        || matches!(
+            name,
+            "system" | "registry" | "smss.exe" | "csrss.exe" | "wininit.exe"
+                | "winlogon.exe" | "services.exe" | "lsass.exe" | "svchost.exe"
+                | "dwm.exe" | "explorer.exe" | "msmpeng.exe" | "pcbooster.exe"
+                | "pcbooster-app.exe" | "securityhealthservice.exe"
+        )
+        || std::env::var("SystemRoot").map_or(true, |root| {
+            let root = root.to_ascii_lowercase().replace('/', "\\");
+            normalized.starts_with(&format!("{}\\", root.trim_end_matches('\\')))
+        })
+}
+
+/// Graceful mode never escalates to forced termination.
 ///
 /// Returns a short description of what happened.
 pub fn close_process(pid: u32, graceful: bool) -> anyhow::Result<String> {
+    let path = process_image_path(pid).unwrap_or_default();
+    anyhow::ensure!(!protected_process(pid, &path), "Protected or unidentified process: {pid}");
     if graceful {
         if let Some(hwnd) = find_window(pid) {
             unsafe {
@@ -246,6 +274,7 @@ pub fn close_process(pid: u32, graceful: bool) -> anyhow::Result<String> {
                 std::thread::sleep(Duration::from_millis(120));
             }
         }
+        anyhow::bail!("Process {pid} did not close gracefully; forced termination requires an explicit request");
     }
     unsafe {
         let handle = OpenProcess(PROCESS_TERMINATE, false, pid)
