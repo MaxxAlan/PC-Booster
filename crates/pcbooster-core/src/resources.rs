@@ -53,3 +53,40 @@ pub fn collect(sample_seconds: f64) -> ResourceReport {
         warnings,
     }
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ResourceSuggestion {
+    pub pid: u32,
+    pub name: String,
+    pub pressure_score: u32,
+    pub reason: String,
+}
+
+/// Rank explicitly allowlisted background applications for manual review.
+/// Never closes processes or treats unknown GPU telemetry as proof of idleness.
+pub fn suggestions(report: &ResourceReport, allowlist: &[String]) -> Vec<ResourceSuggestion> {
+    let mut result = Vec::new();
+    for row in &report.processes {
+        let p = &row.process;
+        if !allowlist.iter().any(|name| name.eq_ignore_ascii_case(&p.name))
+            || !p.window_title.trim().is_empty()
+            || crate::processes::protected_process(p.pid, &p.exe_path)
+        {
+            continue;
+        }
+        let ram = (p.memory_mb.max(0.0) / 32.0).min(40.0);
+        let cpu = p.cpu_percent.clamp(0.0, 100.0) * 0.3;
+        let vram = (row.dedicated_gpu_bytes.unwrap_or(0) as f64 / 33_554_432.0).min(30.0);
+        let score = (ram + cpu + vram).round() as u32;
+        if score >= 10 {
+            result.push(ResourceSuggestion {
+                pid: p.pid,
+                name: p.name.clone(),
+                pressure_score: score,
+                reason: "Allowlisted background application; review before closing".to_string(),
+            });
+        }
+    }
+    result.sort_by(|a, b| b.pressure_score.cmp(&a.pressure_score).then(a.pid.cmp(&b.pid)));
+    result
+}
