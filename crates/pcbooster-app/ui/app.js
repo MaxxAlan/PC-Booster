@@ -338,15 +338,21 @@ document.addEventListener("click", async (event) => {
   }
 
   if (target.dataset.closePid !== undefined) {
+    const pid = Number(target.dataset.closePid);
+    if (!Number.isInteger(pid) || pid <= 0) return;
+    if (!confirm("Yêu cầu đóng tiến trình PID " + pid + "? Hãy lưu công việc trước. Không cưỡng chế kết thúc.")) return;
+    target.disabled = true;
     try {
       const res = await call("close_process", {
-        pid: Number(target.dataset.closePid),
+        pid,
         graceful: true,
       });
       setStatus(res, "ok");
       await loadProcesses();
     } catch (err) {
       setStatus(String(err), "err");
+    } finally {
+      target.disabled = false;
     }
     return;
   }
