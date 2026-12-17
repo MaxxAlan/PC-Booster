@@ -17,6 +17,7 @@ pub struct ResourceReport {
     pub processes: Vec<ResourceRow>,
     pub warnings: Vec<String>,
     pub adapters: Option<Vec<gpu::GpuAdapterMemory>>,
+    pub nvidia_memory: Option<Vec<gpu::NvidiaMemory>>,
 }
 
 pub fn collect(sample_seconds: f64) -> ResourceReport {
@@ -60,6 +61,7 @@ pub fn collect(sample_seconds: f64) -> ResourceReport {
         }
     };
     ResourceReport {
+        nvidia_memory: gpu::nvidia_memory().ok(),
         adapters,
         memory: processes::memory_status(),
         processes,
