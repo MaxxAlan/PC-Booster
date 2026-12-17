@@ -23,6 +23,7 @@
           <button class="nav-item" data-view="temp">Tệp tạm</button>
           <button class="nav-item" data-view="ai">Ứng dụng AI</button>
           <button class="nav-item" data-view="processes">Tiến trình</button>
+          <button class="nav-item" data-view="resources">Tài nguyên</button>
           <button class="nav-item" data-view="disk">Ổ đĩa</button>
           <button class="nav-item" data-view="defender">Defender</button>
           <button class="nav-item" data-view="restore">Khôi phục</button>
@@ -146,11 +147,25 @@
               <h2>Tiến trình đang chạy</h2>
               <button class="btn btn-ghost btn-small" data-reload="processes">Làm mới</button>
             </div>
-            <p class="hint">Ứng dụng được đóng bằng cách yêu cầu cửa sổ tự đóng trước, chỉ kết thúc cưỡng bức khi cửa sổ không phản hồi.</p>
+            <p class="hint">Ứng dụng được đóng bằng cách yêu cầu cửa sổ tự đóng trước, không tự động kết thúc cưỡng bức.</p>
             <div id="process-list"></div>
           </div>
         </section>
 
+        <section class="view hidden" id="view-resources">
+          <div class="panel">
+            <h2>CPU / RAM / GPU / VRAM</h2>
+            <div class="row">
+              <label>Chế độ <select id="resource-mode"><option value="balanced">Balanced</option><option value="gaming">Gaming</option><option value="ai">AI</option><option value="developer">Developer</option></select></label>
+              <label>Ứng dụng cho phép đề xuất <input id="resource-allowlist" placeholder="app.exe, other.exe"></label>
+              <button class="btn" data-reload="resources">Đo tài nguyên</button>
+            </div>
+            <p class="hint">Chỉ đề xuất, không tự đóng ứng dụng. —: chưa có dữ liệu.</p>
+            <p id="resource-summary"></p>
+            <pre id="resource-warnings"></pre>
+            <div id="resource-list" style="overflow-x:auto"></div>
+          </div>
+        </section>
         <section class="view hidden" id="view-disk">
           <div class="panel">
             <h2>Ổ đĩa</h2>
