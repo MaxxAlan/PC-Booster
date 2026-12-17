@@ -520,6 +520,8 @@ async function init() {
 init();
 
 let resourcePending = null;
+let resourceLatest = null;
+let resourceBaseline = null;
 async function loadResources() {
   if (resourcePending) return resourcePending;
   resourcePending = collectResources();
@@ -531,6 +533,8 @@ async function collectResources() {
   const allowlist = $("resource-allowlist").value.split(",").map(v => v.trim()).filter(Boolean);
   const snapshot = await call("resource_snapshot", { mode, allowlist });
   const { report, suggestions } = snapshot;
+  resourceLatest = { memory: report.memory, time: Date.now() };
+  renderResourceDelta();
   $("resource-summary").textContent = "RAM: " + report.memory.used_percent + "% · " + report.processes.length + " tiến trình";
   $("resource-warnings").textContent = report.warnings.join("\n");
   const scores = new Map(suggestions.map(s => [s.pid, s.pressure_score]));
@@ -555,3 +559,30 @@ async function resourcePollingLoop() {
   }
 }
 setTimeout(resourcePollingLoop, 10000);
+
+function renderResourceDelta() {
+  const target = $("resource-delta");
+  if (!target) return;
+  if (!resourceBaseline || !resourceLatest) {
+    target.textContent = "Chưa lưu mốc so sánh.";
+    return;
+  }
+  const before = resourceBaseline.memory;
+  const after = resourceLatest.memory;
+  if (before.total_mb <= 0 || after.total_mb <= 0 || before.total_mb !== after.total_mb) {
+    target.textContent = "Không đủ dữ liệu RAM để so sánh.";
+    return;
+  }
+  const delta = after.available_mb - before.available_mb;
+  target.textContent = "RAM khả dụng thay đổi: " + (delta >= 0 ? "+" : "") + delta.toFixed(1) + " MB · Mốc: " + new Date(resourceBaseline.time).toLocaleTimeString() + " · Đo: " + new Date(resourceLatest.time).toLocaleTimeString() + " (không khẳng định nguyên nhân)";
+}
+document.addEventListener("click", event => {
+  if (event.target.id === "resource-baseline") {
+    resourceBaseline = resourceLatest;
+    renderResourceDelta();
+  }
+  if (event.target.id === "resource-clear-baseline") {
+    resourceBaseline = null;
+    renderResourceDelta();
+  }
+});
