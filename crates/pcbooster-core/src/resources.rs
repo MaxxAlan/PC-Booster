@@ -16,6 +16,7 @@ pub struct ResourceReport {
     pub memory: processes::MemoryStatus,
     pub processes: Vec<ResourceRow>,
     pub warnings: Vec<String>,
+    pub adapters: Option<Vec<gpu::GpuAdapterMemory>>,
 }
 
 pub fn collect(sample_seconds: f64) -> ResourceReport {
@@ -47,7 +48,19 @@ pub fn collect(sample_seconds: f64) -> ResourceReport {
             }
         })
         .collect();
+    let adapters = match gpu::adapter_memory() {
+        Ok(rows) if !rows.is_empty() => Some(rows),
+        Ok(_) => {
+            warnings.push("GPU adapters: no counters returned".to_string());
+            None
+        }
+        Err(error) => {
+            warnings.push(format!("GPU adapters: {error}"));
+            None
+        }
+    };
     ResourceReport {
+        adapters,
         memory: processes::memory_status(),
         processes,
         warnings,
