@@ -538,6 +538,8 @@ async function collectResources() {
     memory: report.memory,
     time: Date.now(),
     gpu: resourceGpuTotals(report),
+    cpu: report.processes.reduce((sum, r) => sum + (Number.isFinite(r.process.cpu_percent) ? Math.max(0, r.process.cpu_percent) : 0), 0),
+    gpuPeak: report.processes.reduce((peak, r) => r.busiest_gpu_engine_percent == null ? peak : Math.max(peak ?? 0, r.busiest_gpu_engine_percent), null),
   };
   recordResourceHistory(resourceLatest);
   renderResourceDelta();
@@ -615,7 +617,7 @@ function resourceGpuTotals(report) {
 function recordResourceHistory(snapshot) {
   const percent = Number(snapshot.memory.used_percent);
   if (!Number.isFinite(percent) || snapshot.memory.total_mb <= 0) return;
-  resourceHistory.push({ time: snapshot.time, ram: Math.max(0, Math.min(100, percent)) });
+  resourceHistory.push({ time: snapshot.time, ram: Math.max(0, Math.min(100, percent)), cpu: Math.min(100, snapshot.cpu), gpu: snapshot.gpuPeak });
   if (resourceHistory.length > 60) resourceHistory.shift();
   const canvas = $("resource-history");
   const ctx = canvas.getContext("2d");
@@ -635,5 +637,18 @@ function recordResourceHistory(snapshot) {
     if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
   });
   ctx.stroke();
+  for (const [key, color] of [["cpu", "#f59e0b"], ["gpu", "#a78bfa"]]) {
+    ctx.strokeStyle = color;
+    ctx.beginPath();
+    let connected = false;
+    for (const p of resourceHistory) {
+      if (!Number.isFinite(p[key])) { connected = false; continue; }
+      const x = 2 + (w - 4) * (p.time - start) / span;
+      const y = 2 + (h - 4) * (1 - Math.max(0, Math.min(100, p[key])) / 100);
+      if (connected) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+      connected = true;
+    }
+    ctx.stroke();
+  }
   $("resource-history-label").textContent = resourceHistory.length + " mẫu · RAM hiện tại " + percent.toFixed(1) + "% · " + new Date(start).toLocaleTimeString() + " – " + new Date(snapshot.time).toLocaleTimeString();
 }
