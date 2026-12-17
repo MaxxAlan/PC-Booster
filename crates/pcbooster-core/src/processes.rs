@@ -236,7 +236,7 @@ pub fn process_alive(pid: u32) -> bool {
     snapshot().iter().any(|(p, _, _, _)| *p == pid)
 }
 
-fn protected_process(pid: u32, path: &str) -> bool {
+pub(crate) fn protected_process(pid: u32, path: &str) -> bool {
     let normalized = path.to_ascii_lowercase().replace('/', "\\");
     let name = normalized.rsplit('\\').next().unwrap_or_default();
     pid <= 4
