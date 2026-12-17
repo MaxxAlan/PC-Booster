@@ -86,8 +86,9 @@ pub fn running_processes() -> Vec<core::processes::ProcessInfo> {
 }
 
 #[tauri::command]
-pub fn close_process(pid: u32, graceful: Option<bool>) -> Result<String, String> {
-    core::processes::close_process(pid, graceful.unwrap_or(true))
+pub fn close_process(pid: u32, graceful: Option<bool>, creation_token: String) -> Result<String, String> {
+    let creation = creation_token.parse::<u64>().map_err(|_| "Invalid process identity".to_string())?;
+    core::processes::close_process_checked(pid, graceful.unwrap_or(true), creation)
         .map_err(|e| e.to_string())
 }
 
