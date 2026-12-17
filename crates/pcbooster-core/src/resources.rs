@@ -65,6 +65,35 @@ pub struct ResourceSuggestion {
 /// Rank explicitly allowlisted background applications for manual review.
 /// Never closes processes or treats unknown GPU telemetry as proof of idleness.
 pub fn suggestions(report: &ResourceReport, allowlist: &[String]) -> Vec<ResourceSuggestion> {
+    suggestions_for_mode(report, allowlist, WorkloadMode::Balanced)
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WorkloadMode {
+    Balanced,
+    Gaming,
+    Ai,
+    Developer,
+}
+
+impl WorkloadMode {
+    fn weights(self) -> (f64, f64, f64) {
+        match self {
+            Self::Balanced => (40.0, 30.0, 30.0),
+            Self::Gaming => (25.0, 35.0, 40.0),
+            Self::Ai => (30.0, 15.0, 55.0),
+            Self::Developer => (50.0, 40.0, 10.0),
+        }
+    }
+}
+
+pub fn suggestions_for_mode(
+    report: &ResourceReport,
+    allowlist: &[String],
+    mode: WorkloadMode,
+) -> Vec<ResourceSuggestion> {
+    let (ram_weight, cpu_weight, vram_weight) = mode.weights();
     let mut result = Vec::new();
     for row in &report.processes {
         let p = &row.process;
@@ -74,9 +103,9 @@ pub fn suggestions(report: &ResourceReport, allowlist: &[String]) -> Vec<Resourc
         {
             continue;
         }
-        let ram = (p.memory_mb.max(0.0) / 32.0).min(40.0);
-        let cpu = p.cpu_percent.clamp(0.0, 100.0) * 0.3;
-        let vram = (row.dedicated_gpu_bytes.unwrap_or(0) as f64 / 33_554_432.0).min(30.0);
+        let ram = (p.memory_mb.max(0.0) / 1280.0).min(1.0) * ram_weight;
+        let cpu = p.cpu_percent.clamp(0.0, 100.0) / 100.0 * cpu_weight;
+        let vram = (row.dedicated_gpu_bytes.unwrap_or(0) as f64 / 1_006_632_960.0).min(1.0) * vram_weight;
         let score = (ram + cpu + vram).round() as u32;
         if score >= 10 {
             result.push(ResourceSuggestion {
@@ -89,4 +118,17 @@ pub fn suggestions(report: &ResourceReport, allowlist: &[String]) -> Vec<Resourc
     }
     result.sort_by(|a, b| b.pressure_score.cmp(&a.pressure_score).then(a.pid.cmp(&b.pid)));
     result
+}
+
+#[cfg(test)]
+mod workload_tests {
+    use super::*;
+
+    #[test]
+    fn weights_sum_to_one_hundred() {
+        for mode in [WorkloadMode::Balanced, WorkloadMode::Gaming, WorkloadMode::Ai, WorkloadMode::Developer] {
+            let (ram, cpu, vram) = mode.weights();
+            assert_eq!(ram + cpu + vram, 100.0);
+        }
+    }
 }
