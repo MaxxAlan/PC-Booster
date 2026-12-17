@@ -7,6 +7,7 @@ pub mod ai;
 pub mod bench;
 pub mod defender;
 pub mod disk;
+pub mod gpu;
 pub mod elevation;
 pub mod journal;
 pub mod power;
