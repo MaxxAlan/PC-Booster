@@ -171,6 +171,10 @@
             <p id="resource-delta" aria-live="polite">Chưa lưu mốc so sánh.</p>
             <h3>Bộ nhớ theo GPU adapter</h3>
             <pre id="resource-adapters"></pre>
+            <h3>VRAM khả dụng (NVIDIA)</h3>
+            <label>VRAM yêu cầu (MiB) <input id="resource-vram-required" type="number" min="0" step="1" value="0"></label>
+            <p class="hint">Nhập ngưỡng rồi đo lại. Đủ VRAM tại thời điểm đo không bảo đảm model chạy thành công.</p>
+            <pre id="resource-nvidia"></pre>
             <pre id="resource-warnings"></pre>
             <div id="resource-list" style="overflow-x:auto"></div>
           </div>
