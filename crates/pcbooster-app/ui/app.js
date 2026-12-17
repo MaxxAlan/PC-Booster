@@ -545,6 +545,13 @@ async function collectResources() {
   renderResourceDelta();
   $("resource-summary").textContent = "RAM: " + report.memory.used_percent + "% · " + report.processes.length + " tiến trình";
   $("resource-warnings").textContent = report.warnings.join("\n");
+  const required = Number($("resource-vram-required").value);
+  $("resource-nvidia").textContent = (report.nvidia_memory || []).map(g => {
+    const status = Number.isFinite(required) && required > 0
+      ? (g.free_mib >= required ? " · Đủ theo ngưỡng nhập" : " · Thiếu " + (required - g.free_mib) + " MiB")
+      : "";
+    return g.name + " · " + g.uuid + ": " + g.free_mib + "/" + g.total_mib + " MiB trống" + status;
+  }).join("\n") || "Không có telemetry NVIDIA; không thể xác nhận VRAM trống.";
   $("resource-adapters").textContent = (report.adapters || []).map(a => a.adapter + ": Dedicated " + fmtBytes(a.dedicated_bytes) + " · Shared " + fmtBytes(a.shared_bytes)).join("\n") || "Không có bộ đếm GPU adapter.";
   const scores = new Map(suggestions.map(s => [s.pid, s.pressure_score]));
   const escape = v => String(v).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
