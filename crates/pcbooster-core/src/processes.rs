@@ -277,8 +277,29 @@ pub fn close_process(pid: u32, graceful: bool) -> anyhow::Result<String> {
         anyhow::bail!("Process {pid} did not close gracefully; forced termination requires an explicit request");
     }
     unsafe {
-        let handle = OpenProcess(PROCESS_TERMINATE, false, pid)
-            .map_err(|e| anyhow::anyhow!("Không mở được tiến trình {pid}: {e}"))?;
+        let handle = OpenProcess(
+            PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION,
+            false,
+            pid,
+        )
+        .map_err(|e| anyhow::anyhow!("Không mở được tiến trình {pid}: {e}"))?;
+        let mut buffer = [0u16; 1024];
+        let mut size = buffer.len() as u32;
+        let verified = QueryFullProcessImageNameW(
+            handle,
+            Default::default(),
+            windows::core::PWSTR(buffer.as_mut_ptr()),
+            &mut size,
+        )
+        .is_ok();
+        let actual_path = util::from_wide_slice(&buffer[..size as usize]);
+        if !verified
+            || !actual_path.eq_ignore_ascii_case(&path)
+            || protected_process(pid, &actual_path)
+        {
+            let _ = CloseHandle(handle);
+            anyhow::bail!("Process identity could not be verified: {pid}");
+        }
         let result = TerminateProcess(handle, 0);
         let _ = CloseHandle(handle);
         result.map_err(|e| anyhow::anyhow!("Không thể đóng tiến trình {pid}: {e}"))?;
