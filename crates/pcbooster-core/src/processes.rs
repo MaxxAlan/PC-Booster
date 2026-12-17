@@ -281,6 +281,12 @@ fn process_creation_time(pid: u32) -> Option<u64> {
 pub fn close_process(pid: u32, graceful: bool) -> anyhow::Result<String> {
     let expected_creation = process_creation_time(pid)
         .ok_or_else(|| anyhow::anyhow!("Cannot identify process {pid}"))?;
+    close_process_checked(pid, graceful, expected_creation)
+}
+
+/// Reject a stale process identity supplied by a previously captured snapshot.
+pub fn close_process_checked(pid: u32, graceful: bool, expected_creation: u64) -> anyhow::Result<String> {
+    anyhow::ensure!(process_creation_time(pid) == Some(expected_creation), "Process identity changed: {pid}");
     let path = process_image_path(pid).unwrap_or_default();
     anyhow::ensure!(!protected_process(pid, &path), "Protected or unidentified process: {pid}");
     if graceful {
@@ -290,7 +296,10 @@ pub fn close_process(pid: u32, graceful: bool) -> anyhow::Result<String> {
                 "Process identity changed: {pid}"
             );
             unsafe {
-                let _ = PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0));
+                let mut owner = 0;
+                GetWindowThreadProcessId(hwnd, Some(&mut owner));
+                anyhow::ensure!(owner == pid, "Window owner changed: {pid}");
+                PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0))?;
             }
             let deadline = Instant::now() + Duration::from_secs(4);
             while Instant::now() < deadline {
