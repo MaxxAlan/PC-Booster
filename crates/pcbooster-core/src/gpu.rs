@@ -110,3 +110,47 @@ mod engine_tests {
         assert_eq!(rows[1].busiest_engine_percent, 70);
     }
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GpuAdapterMemory {
+    pub adapter: String,
+    pub dedicated_bytes: u64,
+    pub shared_bytes: u64,
+}
+
+fn parse_adapters(output: &str) -> Vec<GpuAdapterMemory> {
+    output.lines().filter_map(|line| {
+        let mut fields = line.trim().split('|');
+        let adapter = fields.next()?.to_owned();
+        let dedicated_bytes = fields.next()?.parse().ok()?;
+        let shared_bytes = fields.next()?.parse().ok()?;
+        if adapter.is_empty() || fields.next().is_some() { return None; }
+        Some(GpuAdapterMemory { adapter, dedicated_bytes, shared_bytes })
+    }).collect()
+}
+
+/// Adapter-level WDDM memory usage, distinct from summed process counters.
+pub fn adapter_memory() -> anyhow::Result<Vec<GpuAdapterMemory>> {
+    let script = r#"$ErrorActionPreference = 'Stop'
+Get-CimInstance -ClassName Win32_PerfFormattedData_GPUPerformanceCounters_GPUAdapterMemory | ForEach-Object {
+    if ($_.Name -ne '_Total') {
+        '{0}|{1}|{2}' -f $_.Name, $_.DedicatedUsage, $_.SharedUsage
+    }
+}"#;
+    let output = Command::new("powershell.exe")
+        .args(["-NoProfile", "-NonInteractive", "-Command", script])
+        .output()?;
+    anyhow::ensure!(output.status.success(), "GPU adapter counters unavailable: {}", String::from_utf8_lossy(&output.stderr));
+    Ok(parse_adapters(&String::from_utf8_lossy(&output.stdout)))
+}
+
+#[cfg(test)]
+mod adapter_tests {
+    use super::*;
+    #[test]
+    fn parses_distinct_adapters() {
+        let rows = parse_adapters("gpu_a|100|20\ngpu_b|200|30\ninvalid");
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[1].dedicated_bytes, 200);
+    }
+}
