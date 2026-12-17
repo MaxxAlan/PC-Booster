@@ -23,6 +23,7 @@ pub fn run() {
             commands::temp_candidates,
             commands::clean_temp,
             commands::running_processes,
+            commands::resource_snapshot,
             commands::close_process,
             commands::drives,
             commands::largest_folders,
