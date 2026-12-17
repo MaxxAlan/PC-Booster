@@ -560,6 +560,19 @@ async function collectResources() {
     : candidates.length
       ? candidates.map(s => s.name + " (PID " + s.pid + "): " + fmtBytes(s.observed_vram_bytes)).join("\n")
       : "Không có ứng viên phù hợp trong danh sách cho phép.";
+  if (mode === "ai" && Number.isFinite(required) && required > 0) {
+    const devices = report.nvidia_memory || [];
+    if (devices.length === 1) {
+      const deficit = Math.max(0, required - devices[0].free_mib);
+      const observed = candidates.reduce((sum, c) => sum + c.observed_vram_bytes, 0) / 1048576;
+      $("resource-plan").textContent += "\nThiếu: " + deficit.toFixed(0) + " MiB · Tổng VRAM quan sát của ứng viên: " + observed.toFixed(0) + " MiB.";
+      $("resource-plan").textContent += deficit === 0
+        ? "\nKhông cần giải phóng thêm theo ngưỡng hiện tại."
+        : "\nChỉ tham khảo: bộ đếm tiến trình có thể bao gồm GPU khác hoặc bộ nhớ dùng chung. Đo lại sau mỗi thao tác.";
+    } else {
+      $("resource-plan").textContent += "\nKhông lập dự toán thu hồi theo card khi thiếu dữ liệu hoặc có nhiều GPU NVIDIA.";
+    }
+  }
   const scores = new Map(suggestions.map(s => [s.pid, s.pressure_score]));
   const escape = v => String(v).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const bytes = v => v == null ? "—" : fmtBytes(v);
