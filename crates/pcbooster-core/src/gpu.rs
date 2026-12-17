@@ -54,3 +54,59 @@ mod tests {
         assert_eq!(rows[1].shared_bytes, 30);
     }
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GpuProcessEngine {
+    pub pid: u32,
+    /// Highest utilization among this process's GPU engines, not total adapter load.
+    pub busiest_engine_percent: u32,
+}
+
+fn parse_engines(output: &str) -> Vec<GpuProcessEngine> {
+    let mut rows = BTreeMap::<u32, u32>::new();
+    for line in output.lines() {
+        let Some((pid, usage)) = line.trim().split_once('|') else {
+            continue;
+        };
+        let (Ok(pid), Ok(usage)) = (pid.parse::<u32>(), usage.parse::<u32>()) else {
+            continue;
+        };
+        let usage = usage.min(100);
+        rows.entry(pid).and_modify(|v| *v = (*v).max(usage)).or_insert(usage);
+    }
+    rows.into_iter().map(|(pid, busiest_engine_percent)| GpuProcessEngine {
+        pid, busiest_engine_percent,
+    }).collect()
+}
+
+/// Read per-process WDDM engine activity without summing parallel engines.
+pub fn process_engines() -> anyhow::Result<Vec<GpuProcessEngine>> {
+    let script = r#"$ErrorActionPreference = 'Stop'
+Get-CimInstance -ClassName Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine | ForEach-Object {
+    if ($_.Name -match '^pid_(\d+)_') {
+        '{0}|{1}' -f $Matches[1], $_.UtilizationPercentage
+    }
+}"#;
+    let output = Command::new("powershell.exe")
+        .args(["-NoProfile", "-NonInteractive", "-Command", script])
+        .output()?;
+    anyhow::ensure!(
+        output.status.success(),
+        "GPU engine counters unavailable: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    Ok(parse_engines(&String::from_utf8_lossy(&output.stdout)))
+}
+
+#[cfg(test)]
+mod engine_tests {
+    use super::*;
+
+    #[test]
+    fn parallel_engines_are_not_summed() {
+        let rows = parse_engines("42|70\n42|60\n7|120\ninvalid");
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].busiest_engine_percent, 100);
+        assert_eq!(rows[1].busiest_engine_percent, 70);
+    }
+}
