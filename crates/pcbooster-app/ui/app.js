@@ -553,6 +553,13 @@ async function collectResources() {
     return g.name + " · " + g.uuid + ": " + g.free_mib + "/" + g.total_mib + " MiB trống" + status;
   }).join("\n") || "Không có telemetry NVIDIA; không thể xác nhận VRAM trống.";
   $("resource-adapters").textContent = (report.adapters || []).map(a => a.adapter + ": Dedicated " + fmtBytes(a.dedicated_bytes) + " · Shared " + fmtBytes(a.shared_bytes)).join("\n") || "Không có bộ đếm GPU adapter.";
+  const candidates = suggestions.filter(s => s.observed_vram_bytes > 0)
+    .sort((a,b) => b.observed_vram_bytes - a.observed_vram_bytes);
+  $("resource-plan").textContent = mode !== "ai"
+    ? "Chọn AI Mode để xem đề xuất VRAM."
+    : candidates.length
+      ? candidates.map(s => s.name + " (PID " + s.pid + "): " + fmtBytes(s.observed_vram_bytes)).join("\n")
+      : "Không có ứng viên phù hợp trong danh sách cho phép.";
   const scores = new Map(suggestions.map(s => [s.pid, s.pressure_score]));
   const escape = v => String(v).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const bytes = v => v == null ? "—" : fmtBytes(v);
