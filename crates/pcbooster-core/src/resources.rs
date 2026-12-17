@@ -74,6 +74,7 @@ pub struct ResourceSuggestion {
     pub pid: u32,
     pub name: String,
     pub pressure_score: u32,
+    pub observed_vram_bytes: Option<u64>,
     pub reason: String,
 }
 
@@ -118,6 +119,13 @@ pub fn suggestions_for_mode(
         {
             continue;
         }
+        // AI mode is conservative: unknown or active GPU workloads are not candidates.
+        if matches!(mode, WorkloadMode::Ai)
+            && (row.busiest_gpu_engine_percent != Some(0)
+                || row.dedicated_gpu_bytes.is_none())
+        {
+            continue;
+        }
         let ram = (p.memory_mb.max(0.0) / 1280.0).min(1.0) * ram_weight;
         let cpu = p.cpu_percent.clamp(0.0, 100.0) / 100.0 * cpu_weight;
         let vram = (row.dedicated_gpu_bytes.unwrap_or(0) as f64 / 1_006_632_960.0).min(1.0) * vram_weight;
@@ -127,6 +135,7 @@ pub fn suggestions_for_mode(
                 pid: p.pid,
                 name: p.name.clone(),
                 pressure_score: score,
+                observed_vram_bytes: row.dedicated_gpu_bytes,
                 reason: "Allowlisted background application; review before closing".to_string(),
             });
         }
