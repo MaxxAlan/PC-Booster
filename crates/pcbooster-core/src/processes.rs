@@ -255,20 +255,46 @@ fn protected_process(pid: u32, path: &str) -> bool {
         })
 }
 
+fn creation_time(handle: windows::Win32::Foundation::HANDLE) -> Option<u64> {
+    let mut creation = windows::Win32::Foundation::FILETIME::default();
+    let mut exit = windows::Win32::Foundation::FILETIME::default();
+    let mut kernel = windows::Win32::Foundation::FILETIME::default();
+    let mut user = windows::Win32::Foundation::FILETIME::default();
+    unsafe {
+        GetProcessTimes(handle, &mut creation, &mut exit, &mut kernel, &mut user).ok()?;
+    }
+    Some((u64::from(creation.dwHighDateTime) << 32) | u64::from(creation.dwLowDateTime))
+}
+
+fn process_creation_time(pid: u32) -> Option<u64> {
+    unsafe {
+        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let result = creation_time(handle);
+        let _ = CloseHandle(handle);
+        result
+    }
+}
+
 /// Graceful mode never escalates to forced termination.
 ///
 /// Returns a short description of what happened.
 pub fn close_process(pid: u32, graceful: bool) -> anyhow::Result<String> {
+    let expected_creation = process_creation_time(pid)
+        .ok_or_else(|| anyhow::anyhow!("Cannot identify process {pid}"))?;
     let path = process_image_path(pid).unwrap_or_default();
     anyhow::ensure!(!protected_process(pid, &path), "Protected or unidentified process: {pid}");
     if graceful {
         if let Some(hwnd) = find_window(pid) {
+            anyhow::ensure!(
+                process_creation_time(pid) == Some(expected_creation),
+                "Process identity changed: {pid}"
+            );
             unsafe {
                 let _ = PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0));
             }
             let deadline = Instant::now() + Duration::from_secs(4);
             while Instant::now() < deadline {
-                if !process_alive(pid) {
+                if process_creation_time(pid) != Some(expected_creation) {
                     return Ok(format!("Đã đóng cửa sổ của tiến trình {pid}"));
                 }
                 std::thread::sleep(Duration::from_millis(120));
@@ -294,6 +320,7 @@ pub fn close_process(pid: u32, graceful: bool) -> anyhow::Result<String> {
         .is_ok();
         let actual_path = util::from_wide_slice(&buffer[..size as usize]);
         if !verified
+            || creation_time(handle) != Some(expected_creation)
             || !actual_path.eq_ignore_ascii_case(&path)
             || protected_process(pid, &actual_path)
         {
