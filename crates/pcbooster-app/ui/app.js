@@ -349,7 +349,8 @@ document.addEventListener("click", async (event) => {
         graceful: true,
       });
       setStatus(res, "ok");
-      await loadProcesses();
+      if (state.view === "resources") await loadResources();
+      else await loadProcesses();
     } catch (err) {
       setStatus(String(err), "err");
     } finally {
@@ -584,9 +585,9 @@ async function collectResources() {
   const escape = v => String(v).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const bytes = v => v == null ? "—" : fmtBytes(v);
   const rows = report.processes.slice().sort((a,b) => (scores.get(b.process.pid) || 0) - (scores.get(a.process.pid) || 0) || b.process.memory_mb - a.process.memory_mb);
-  $("resource-list").innerHTML = table(["PID", "Tiến trình", "CPU", "RAM", "GPU engine", "VRAM", "Shared", "Điểm"], rows.map(r => {
+  $("resource-list").innerHTML = table(["PID", "Tiến trình", "CPU", "RAM", "GPU engine", "VRAM", "Shared", "Điểm", "Thao tác"], rows.map(r => {
     const p = r.process;
-    return [p.pid, p.name, p.cpu_percent + "%", Math.round(p.memory_mb) + " MB", r.busiest_gpu_engine_percent == null ? "—" : r.busiest_gpu_engine_percent + "%", bytes(r.dedicated_gpu_bytes), bytes(r.shared_gpu_bytes), scores.get(p.pid) ?? "—"].map(v => "<td>" + escape(v) + "</td>").join("");
+    return [p.pid, p.name, p.cpu_percent + "%", Math.round(p.memory_mb) + " MB", r.busiest_gpu_engine_percent == null ? "—" : r.busiest_gpu_engine_percent + "%", bytes(r.dedicated_gpu_bytes), bytes(r.shared_gpu_bytes), scores.get(p.pid) ?? "—"].map(v => "<td>" + escape(v) + "</td>").join("") + "<td>" + (scores.has(p.pid) && /^\d+$/.test(p.creation_token || "") ? `<button class="btn btn-ghost btn-small" data-close-pid="${Number(p.pid)}" data-creation-token="${p.creation_token}">Yêu cầu đóng</button>` : "—") + "</td>";
   }));
 }
 
