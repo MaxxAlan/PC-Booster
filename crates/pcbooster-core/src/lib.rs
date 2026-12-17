@@ -14,6 +14,7 @@ pub mod power;
 pub mod processes;
 pub mod profile;
 pub mod registry;
+pub mod resources;
 pub mod selftest;
 pub mod services;
 pub mod temp;
