@@ -234,3 +234,27 @@ pub fn bench(iterations: Option<usize>) -> core::bench::BenchReport {
 pub fn uptime_ms(state: State<'_, AppState>) -> u128 {
     state.start_time.elapsed().as_millis()
 }
+
+#[derive(Serialize)]
+pub struct ResourceSnapshot {
+    pub report: core::resources::ResourceReport,
+    pub suggestions: Vec<core::resources::ResourceSuggestion>,
+}
+
+#[tauri::command]
+pub async fn resource_snapshot(
+    mode: Option<core::resources::WorkloadMode>,
+    allowlist: Option<Vec<String>>,
+) -> Result<ResourceSnapshot, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let report = core::resources::collect(1.0);
+        let suggestions = core::resources::suggestions_for_mode(
+            &report,
+            &allowlist.unwrap_or_default(),
+            mode.unwrap_or(core::resources::WorkloadMode::Balanced),
+        );
+        ResourceSnapshot { report, suggestions }
+    })
+    .await
+    .map_err(|error| error.to_string())
+}
