@@ -343,6 +343,10 @@ document.addEventListener("click", async (event) => {
     if (!confirm("Yêu cầu đóng tiến trình PID " + pid + "? Hãy lưu công việc trước. Không cưỡng chế kết thúc.")) return;
     target.disabled = true;
     try {
+      if (state.view === "resources") {
+        await loadResources();
+        resourceBaseline = resourceLatest;
+      }
       const res = await call("close_process", {
         pid,
         creationToken: target.dataset.creationToken,
@@ -619,6 +623,13 @@ function renderResourceDelta() {
   }
   const delta = after.available_mb - before.available_mb;
   target.textContent = "RAM khả dụng thay đổi: " + (delta >= 0 ? "+" : "") + delta.toFixed(1) + " MB · Mốc: " + new Date(resourceBaseline.time).toLocaleTimeString() + " · Đo: " + new Date(resourceLatest.time).toLocaleTimeString() + " (không khẳng định nguyên nhân)";
+  const signedPoints = n => (n >= 0 ? "+" : "") + n.toFixed(1) + " điểm %";
+  if (Number.isFinite(resourceLatest.cpu) && Number.isFinite(resourceBaseline.cpu)) {
+    target.textContent += " · CPU: " + signedPoints(resourceLatest.cpu - resourceBaseline.cpu);
+  }
+  if (Number.isFinite(resourceLatest.gpuPeak) && Number.isFinite(resourceBaseline.gpuPeak)) {
+    target.textContent += " · GPU engine peak: " + signedPoints(resourceLatest.gpuPeak - resourceBaseline.gpuPeak);
+  }
   const gpu = resourceLatest.gpu;
   const base = resourceBaseline.gpu;
   if (gpu && base && gpu.coverage === base.coverage) {
