@@ -522,6 +522,7 @@ init();
 let resourcePending = null;
 let resourceLatest = null;
 let resourceBaseline = null;
+const resourceHistory = [];
 async function loadResources() {
   if (resourcePending) return resourcePending;
   resourcePending = collectResources();
@@ -538,6 +539,7 @@ async function collectResources() {
     time: Date.now(),
     gpu: resourceGpuTotals(report),
   };
+  recordResourceHistory(resourceLatest);
   renderResourceDelta();
   $("resource-summary").textContent = "RAM: " + report.memory.used_percent + "% · " + report.processes.length + " tiến trình";
   $("resource-warnings").textContent = report.warnings.join("\n");
@@ -608,4 +610,30 @@ function resourceGpuTotals(report) {
     dedicated: rows.reduce((sum, r) => sum + r.dedicated_gpu_bytes, 0),
     shared: rows.reduce((sum, r) => sum + r.shared_gpu_bytes, 0),
   };
+}
+
+function recordResourceHistory(snapshot) {
+  const percent = Number(snapshot.memory.used_percent);
+  if (!Number.isFinite(percent) || snapshot.memory.total_mb <= 0) return;
+  resourceHistory.push({ time: snapshot.time, ram: Math.max(0, Math.min(100, percent)) });
+  if (resourceHistory.length > 60) resourceHistory.shift();
+  const canvas = $("resource-history");
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  const w = canvas.width, h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+  ctx.strokeStyle = "#64748b";
+  ctx.strokeRect(0.5, 0.5, w - 1, h - 1);
+  ctx.strokeStyle = "#38bdf8";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  const start = resourceHistory[0].time;
+  const span = Math.max(1, snapshot.time - start);
+  resourceHistory.forEach((p, i) => {
+    const x = 2 + (w - 4) * (p.time - start) / span;
+    const y = 2 + (h - 4) * (1 - p.ram / 100);
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+  $("resource-history-label").textContent = resourceHistory.length + " mẫu · RAM hiện tại " + percent.toFixed(1) + "% · " + new Date(start).toLocaleTimeString() + " – " + new Date(snapshot.time).toLocaleTimeString();
 }
