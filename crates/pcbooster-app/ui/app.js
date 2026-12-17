@@ -545,6 +545,7 @@ async function collectResources() {
   renderResourceDelta();
   $("resource-summary").textContent = "RAM: " + report.memory.used_percent + "% · " + report.processes.length + " tiến trình";
   $("resource-warnings").textContent = report.warnings.join("\n");
+  $("resource-adapters").textContent = (report.adapters || []).map(a => a.adapter + ": Dedicated " + fmtBytes(a.dedicated_bytes) + " · Shared " + fmtBytes(a.shared_bytes)).join("\n") || "Không có bộ đếm GPU adapter.";
   const scores = new Map(suggestions.map(s => [s.pid, s.pressure_score]));
   const escape = v => String(v).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const bytes = v => v == null ? "—" : fmtBytes(v);
