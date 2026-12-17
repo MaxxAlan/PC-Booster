@@ -217,7 +217,7 @@ async function loadProcesses() {
         `<td class="path">${p.window_title || "-"}</td>` +
         `<td class="num">${p.cpu_percent}%</td>` +
         `<td class="num">${Math.round(p.memory_mb)} MB</td>` +
-        `<td><button class="btn btn-ghost btn-small" data-close-pid="${p.pid}">Đóng</button></td>`
+        `<td><button class="btn btn-ghost btn-small" data-close-pid="${p.pid}" data-creation-token="${/^\d+$/.test(p.creation_token || "") ? p.creation_token : ""}" ${p.creation_token ? "" : "disabled"}>Đóng</button></td>`
     );
   $("process-list").innerHTML = table(
     ["Tiến trình", "Cửa sổ", "CPU", "RAM", ""],
@@ -345,6 +345,7 @@ document.addEventListener("click", async (event) => {
     try {
       const res = await call("close_process", {
         pid,
+        creationToken: target.dataset.creationToken,
         graceful: true,
       });
       setStatus(res, "ok");
