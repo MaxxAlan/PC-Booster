@@ -50,6 +50,7 @@ const TITLES = {
   temp: "Dọn tệp tạm",
   ai: "Ứng dụng AI",
   processes: "Tiến trình",
+  resources: "Quản lý tài nguyên",
   disk: "Ổ đĩa",
   defender: "Microsoft Defender",
   restore: "Khôi phục cấu hình",
@@ -77,6 +78,7 @@ async function loadView(view) {
     if (view === "temp") await loadTemp();
     if (view === "ai") await loadAi();
     if (view === "processes") await loadProcesses();
+    if (view === "resources") await loadResources();
     if (view === "disk") await loadDisk();
     if (view === "defender") await loadDefender();
     if (view === "restore") await loadRestore();
@@ -516,3 +518,20 @@ async function init() {
 }
 
 init();
+
+async function loadResources() {
+  const mode = $("resource-mode").value;
+  const allowlist = $("resource-allowlist").value.split(",").map(v => v.trim()).filter(Boolean);
+  const snapshot = await call("resource_snapshot", { mode, allowlist });
+  const { report, suggestions } = snapshot;
+  $("resource-summary").textContent = "RAM: " + report.memory.used_percent + "% · " + report.processes.length + " tiến trình";
+  $("resource-warnings").textContent = report.warnings.join("\n");
+  const scores = new Map(suggestions.map(s => [s.pid, s.pressure_score]));
+  const escape = v => String(v).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const bytes = v => v == null ? "—" : fmtBytes(v);
+  const rows = report.processes.slice().sort((a,b) => (scores.get(b.process.pid) || 0) - (scores.get(a.process.pid) || 0) || b.process.memory_mb - a.process.memory_mb);
+  $("resource-list").innerHTML = table(["PID", "Tiến trình", "CPU", "RAM", "GPU engine", "VRAM", "Shared", "Điểm"], rows.map(r => {
+    const p = r.process;
+    return [p.pid, p.name, p.cpu_percent + "%", Math.round(p.memory_mb) + " MB", r.busiest_gpu_engine_percent == null ? "—" : r.busiest_gpu_engine_percent + "%", bytes(r.dedicated_gpu_bytes), bytes(r.shared_gpu_bytes), scores.get(p.pid) ?? "—"].map(v => "<td>" + escape(v) + "</td>").join("");
+  }));
+}
